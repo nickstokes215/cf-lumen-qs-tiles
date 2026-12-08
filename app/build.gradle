@@ -1,0 +1,33 @@
+// Модуль приложения. Библиотек нет: только SDK.
+// namespace обязан совпадать с пакетом java, иначе R не находится.
+plugins {
+    id "com.android.application"
+}
+
+android {
+    namespace "eu.chainfire.lumen.qs"
+    compileSdk 34
+
+    defaultConfig {
+        applicationId "eu.chainfire.lumen.qs"
+        minSdk 26
+        targetSdk 34
+        versionCode 4
+        versionName "1.0"
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled false
+            shrinkResources false
+        }
+        debug {
+            minifyEnabled false
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_1_8
+        targetCompatibility JavaVersion.VERSION_1_8
+    }
+}

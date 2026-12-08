@@ -1,0 +1,10 @@
+# Скопируй в /sdcard/lumen-qs.conf только если запасной broadcast надо поправить.
+# Хвост -3 значит «яркость не менять». Третье поле из prefs (;0) сюда не копировать:
+# это внутреннее хранение, не команда. Ноль мог бы оказаться яркостью.
+# wake=auto;-3 ночью бесполезен: при dark_sleep CF.lumen сразу снова входит в сон.
+sleep=red;-3
+wake=k:2700;-3
+disable=disabled;-3
+enable=auto;-3
+# automatic=auto;-3
+# options=eu.chainfire.lumen/.ui.MainActivity

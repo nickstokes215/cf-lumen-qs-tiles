@@ -1,0 +1,103 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Приложения в лаунчере нет: ни у одной activity нет action MAIN + category LAUNCHER.
+  Снаружи видны только две плитки быстрых настроек (Quick Settings).
+  Единственная activity — прозрачный прокси долгого нажатия (QS_TILE_PREFERENCES).
+-->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <!--
+      Android 11+ прячет чужие пакеты. Без queries не увидеть activity и receiver CF.lumen.
+      QUERY_ALL_PACKAGES намеренно не запрашивается.
+    -->
+    <queries>
+        <package android:name="eu.chainfire.lumen" />
+        <intent>
+            <action android:name="com.twofortyfouram.locale.intent.action.FIRE_SETTING" />
+        </intent>
+    </queries>
+
+    <application
+        android:allowBackup="false"
+        android:icon="@drawable/ic_tile_power"
+        android:label="@string/app_name"
+        android:supportsRtl="true"
+        android:theme="@android:style/Theme.NoDisplay">
+
+        <!--
+          exported=true — SystemUI должен биндить сервис.
+          permission BIND_QUICK_SETTINGS_TILE — биндить может только система, не любое приложение.
+          icon и label — то, что видно в редакторе плиток до первого onStartListening.
+          ACTIVE_TILE — плитка сама запрашивает свежее состояние, а не только когда шторку открыли.
+          TOGGLEABLE_TILE — шторка рисует её как переключатель (Android 14+), состояние всё равно ставим сами.
+        -->
+        <service
+            android:name=".ScreenTileService"
+            android:exported="true"
+            android:icon="@drawable/ic_tile_screen"
+            android:label="@string/tile_screen_label"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.service.quicksettings.ACTIVE_TILE"
+                android:value="true" />
+            <meta-data
+                android:name="android.service.quicksettings.TOGGLEABLE_TILE"
+                android:value="true" />
+        </service>
+
+        <service
+            android:name=".PowerTileService"
+            android:exported="true"
+            android:icon="@drawable/ic_tile_power"
+            android:label="@string/tile_power_label"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.service.quicksettings.ACTIVE_TILE"
+                android:value="true" />
+            <meta-data
+                android:name="android.service.quicksettings.TOGGLEABLE_TILE"
+                android:value="true" />
+        </service>
+
+        <!--
+          Долгое нажатие на любую плитку ЭТОГО пакета открывает activity с action
+          android.service.quicksettings.action.QS_TILE_PREFERENCES
+          вместо системного «О приложении».
+          exported=true обязателен, иначе SystemUI не запустит.
+          permission сюда не вешаем: SystemUI стартует activity обычным startActivity.
+          excludeFromRecents + noHistory — не остаётся в недавних.
+          Theme.NoDisplay — нет своего окна. setContentView вызывать нельзя.
+        -->
+        <activity
+            android:name=".TileLongPressActivity"
+            android:exported="true"
+            android:excludeFromRecents="true"
+            android:noHistory="true"
+            android:taskAffinity=""
+            android:theme="@android:style/Theme.NoDisplay">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE_PREFERENCES" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+        </activity>
+
+        <!--
+          exported=true и permission BIND_NOTIFICATION_LISTENER_SERVICE —
+          стандартная обвязка слушателя. Включает его root-команда, не пользовательский экран.
+        -->
+        <service
+            android:name=".LumenNotificationListener"
+            android:exported="true"
+            android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
+            <intent-filter>
+                <action android:name="android.service.notification.NotificationListenerService" />
+            </intent-filter>
+        </service>
+    </application>
+</manifest>

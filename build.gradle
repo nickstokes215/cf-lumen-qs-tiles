@@ -1,0 +1,6 @@
+// Корневой Gradle. Как собрать и что это за приложение — в README.md.
+// На телефоне через AIDE эти файлы можно не использовать: AIDE создаёт свой проект,
+// а исходники из app/src копируются поверх.
+plugins {
+    id "com.android.application" version "8.2.2" apply false
+}

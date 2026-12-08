@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Имя в списке приложений и в редакторе быстрых настроек. В лаунчере его нет. -->
+    <string name="app_name">CF.Lumen QS Tiles</string>
+    <!--
+      Заголовки фиксированные. publish() обязан ставить ровно эти строки.
+      OxygenOS помнит плитку по метке и выкидывает её, если метка меняется.
+    -->
+    <string name="tile_screen_label">Экран</string>
+    <string name="tile_power_label">CF.lumen</string>
+    <!-- Подписи под заголовком. Меняются, заголовок нет. -->
+    <string name="sub_night">Ночь</string>
+    <string name="sub_day">День</string>
+    <string name="sub_auto">Авто</string>
+    <string name="sub_on">Вкл.</string>
+    <string name="sub_off">Откл.</string>
+    <string name="sub_missing">нет CF.lumen</string>
+</resources>

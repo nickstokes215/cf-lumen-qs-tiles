@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Иконка плитки «Экран» (ScreenTileService). Солнце над горизонтом, 24dp.
+  Белая заливка: SystemUI сам красит активную плитку акцентом,
+  неактивную оставляет серой. Чёрный на тёмной шторке пропадёт.
+-->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+
+    <!-- Диск солнца. Низ диска около y=13.6, линия горизонта ниже — между ними просвет. -->
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M8.5,10.1a3.5,3.5 0,1 1,7 0a3.5,3.5 0,1 1,-7 0" />
+
+    <!-- Луч вверх -->
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M11.25,1.15h1.5v2.15h-1.5z" />
+
+    <!-- Луч влево-вверх -->
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M4.55,3.35l1.06,-1.06l1.7,1.7l-1.06,1.06z" />
+
+    <!-- Луч вправо-вверх -->
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M16.69,3.99l1.7,-1.7l1.06,1.06l-1.7,1.7z" />
+
+    <!-- Линия горизонта -->
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M2,15.35h20v1.7h-20z" />
+
+    <!-- Узкая полоса «земли» под горизонтом, чтобы знак читался на 24dp -->
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M4.5,18.35h15v1.45h-15z" />
+</vector>
