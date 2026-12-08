@@ -28,13 +28,16 @@ import java.util.Locale;
  *
  * Как уходит команда, от точного способа к запасному:
  *  1. Кнопка уведомления CF.lumen. Это тот же PendingIntent, что жмёт палец.
- *     Так работает «Вкл.» / «Откл.», и «Ночь» / «День», пока фильтр включён
- *     (в шторке есть Sleep или Wake). Кнопок Sleep/Wake нет, когда фильтр выключен.
+ *     «Откл.» жмёт Disable: фильтр гаснет на 60 минут и сам включается обратно.
+ *     Это не мастер-режим. «Вкл.» жмёт Enable и снимает паузу раньше таймера.
+ *     «Ночь» / «День» жмут Sleep / Wake, пока фильтр включён.
  *  2. Явный broadcast протокола Locale на RemoteControlFireReceiver.
  *     Внутри extra BUNDLE лежит строка фильтра. Так шлёт плагин Tasker.
+ *     Для «Откл.» этот путь запрещён: строка disabled;-3 включает мастер-режим
+ *     Disabled насовсем, а не паузу на 60 минут.
  *  3. Тот же приёмник через root: am broadcast. sendBroadcast не кидает ошибку,
  *     даже если приёмник промолчал, поэтому root-команда уходит всегда и она
- *     абсолютная: повтор той же строки безопасен.
+ *     абсолютная: повтор той же строки безопасен. Для паузы тоже не используется.
  *
  * Строки по умолчанию, с публичного дампа задачи Tasker на XDA:
  *   red;-3        ночь, фильтр Red. Короткое нажатие «Экрана».
@@ -42,7 +45,8 @@ import java.util.Locale;
  *                 потому что в настройках включены Sleep in the dark и расписание.
  *   auto;-3       мастер-режим Automatic. Долгое нажатие «Экрана».
  *                 Днём, если дневной фильтр Disabled, экран не красится до заката.
- *   disabled;-3   выключить фильтр.
+ *   disabled;-3   мастер-режим Disabled насовсем. Плитка «CF.lumen» эту строку не шлёт:
+ *                 «Откл.» — только кнопка Disable в уведомлении, пауза 60 минут.
  * Хвост -3 значит «яркость не трогать». Третье поле из prefs (;0) в команду не пишем.
  * Файл /sdcard/lumen-qs.conf переопределяет строки без пересборки.
  *
@@ -196,43 +200,31 @@ public final class LumenBridge {
     public static void togglePower(Context ctx) {
         ensureListener(ctx);
         waitForListener();
-        Spec spec = loadSpec();
-        Buttons buttons = readButtons();
-
-        if (buttons.enable != null && buttons.disable != null) {
-            State cached = readCached(ctx);
-            String pick = cached.enabled ? buttons.disable : buttons.enable;
-            if (clickTitle(pick)) {
-                boolean nowOn = !cached.enabled;
-                remember(ctx, nowOn ? cached.sleeping : false, nowOn, nowOn && cached.automatic);
-                refreshTiles(ctx);
-                return;
-            }
-        }
-        if (buttons.enable != null) {
-            if (clickTitle(buttons.enable)) {
-                State cached = readCached(ctx);
-                remember(ctx, cached.sleeping, true, cached.automatic);
-                refreshTiles(ctx);
-                return;
-            }
-        }
-        if (buttons.disable != null) {
-            if (clickTitle(buttons.disable)) {
-                remember(ctx, false, false, false);
-                refreshTiles(ctx);
-                return;
-            }
-        }
-
         State cached = readCached(ctx);
-        boolean wantOn = !cached.enabled;
-        String filter = wantOn ? spec.enable : spec.disable;
-        if (sendFilter(ctx, filter)) {
-            boolean auto = wantOn && isAutoSpec(filter);
-            remember(ctx, wantOn && !auto && cached.sleeping, wantOn, auto);
+        // Сначала Disable: его нет, когда фильтр уже на паузе. Тогда ниже сработает Enable.
+        // disabled;-3 сюда не попадает. Это другой режим, мастер-фильтр навсегда.
+        if (clickPower(true)) {
+            remember(ctx, cached.sleeping, false, cached.automatic);
+            refreshTiles(ctx);
+            return;
         }
+        if (clickPower(false)) {
+            remember(ctx, cached.sleeping, true, cached.automatic);
+            refreshTiles(ctx);
+            return;
+        }
+        Log.w(TAG, "в уведомлении нет Disable/Enable, мастер-режим не меняю");
         refreshTiles(ctx);
+    }
+
+    /** true — кнопка Disable (пауза), false — кнопка Enable (снять паузу). */
+    private static boolean clickPower(final boolean disable) {
+        return LumenNotificationListener.click(new LumenNotificationListener.TitleTest() {
+            @Override
+            public boolean matches(String title) {
+                return disable ? isDisableTitle(title) : isEnableTitle(title);
+            }
+        });
     }
 
     public static State readState(Context ctx) {
@@ -261,10 +253,19 @@ public final class LumenBridge {
         if (System.currentTimeMillis() - sp.getLong(KEY_AT, 0L) < 2500L) {
             return;
         }
-        // filter_last важнее кнопок: Sleep видна и в Automatic, и на ручной температуре.
+        // filter_last не видит паузу на 60 минут: режим в prefs остаётся прежним,
+        // а в шторке вместо Disable появляется Enable. Кнопка важнее для «вкл/выкл».
+        Buttons live = new Buttons();
+        applyTitles(live, LumenNotificationListener.titles);
         PrefHint hint = readPrefHint();
         if (hint.known) {
-            remember(ctx, hint.sleeping, hint.enabled, hint.automatic);
+            boolean enabled = hint.enabled;
+            if (live.disable != null && live.enable == null) {
+                enabled = true;
+            } else if (live.enable != null && live.disable == null) {
+                enabled = false;
+            }
+            remember(ctx, hint.sleeping, enabled, hint.automatic);
             return;
         }
         Buttons buttons = new Buttons();
@@ -793,18 +794,6 @@ public final class LumenBridge {
                 .putBoolean(KEY_KNOWN, true)
                 .putLong(KEY_AT, System.currentTimeMillis())
                 .apply();
-    }
-
-    private static boolean isAutoSpec(String spec) {
-        if (spec == null) {
-            return false;
-        }
-        String head = spec.trim().toLowerCase(Locale.US);
-        int semi = head.indexOf(';');
-        if (semi >= 0) {
-            head = head.substring(0, semi);
-        }
-        return "auto".equals(head) || head.startsWith("auto");
     }
 
     private static State readCached(Context ctx) {

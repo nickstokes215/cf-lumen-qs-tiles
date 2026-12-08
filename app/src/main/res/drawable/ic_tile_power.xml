@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-  Иконка плитки «CF.lumen» (PowerTileService). Полумесяц 24dp,
-  по характеру значка самого CF.lumen.
-  Белая заливка, как у солнца: цвет состояния задаёт шторка.
+  Значок плитки «CF.lumen». Толстый полумесяц, рожки вправо.
+  Месяц плитки «Экран» (ic_tile_screen_auto) нарочно тоньше и смотрит влево,
+  чтобы в шторке их было не спутать.
 -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="24dp"

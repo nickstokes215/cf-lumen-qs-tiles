@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Авто плитки «Экран». Тонкий месяц, рожки влево.
+  Значок «CF.lumen» толще и смотрит вправо. Это не одна и та же картинка.
+-->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:fillType="evenOdd"
+        android:pathData="M14.6,2.8a8.6,8.6 0,1 1,0 17.2a8.6,8.6 0,1 1,0 -17.2zM11.15,4.55a7.15,7.15 0,1 0,0 14.3a7.15,7.15 0,1 0,0 -14.3z" />
+</vector>

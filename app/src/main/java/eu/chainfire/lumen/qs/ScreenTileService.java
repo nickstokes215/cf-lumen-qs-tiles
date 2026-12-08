@@ -13,6 +13,8 @@ import android.util.Log;
  * Долгое нажатие — TileLongPressActivity ставит мастер-режим Automatic (auto;-3).
  *
  * Заголовок всегда «Экран». Подпись: «Ночь», «День» или «Авто».
+ * Значок отдельно от подписи: день — солнце, ночь — полная луна, авто — месяц.
+ * Месяц не копия полумесяца плитки «CF.lumen»: тот толще и смотрит в другую сторону.
  * STATE_ACTIVE — ночь. STATE_INACTIVE — день или авто.
  * STATE_UNAVAILABLE — CF.lumen не установлен.
  * Метку плитки менять нельзя: OxygenOS выкидывает её из шторки.
@@ -75,7 +77,7 @@ public final class ScreenTileService extends TileService {
         if (tile == null) {
             return;
         }
-        tile.setIcon(Icon.createWithResource(this, R.drawable.ic_tile_screen));
+        tile.setIcon(Icon.createWithResource(this, iconFor(state)));
         tile.setLabel(getString(R.string.tile_screen_label));
         if (!state.installed) {
             tile.setState(Tile.STATE_UNAVAILABLE);
@@ -94,6 +96,17 @@ public final class ScreenTileService extends TileService {
             setSubtitle(tile, getString(R.string.sub_day));
         }
         tile.updateTile();
+    }
+
+    /** День, ночь и авто — три разных значка. Пока состояние неизвестно, остаётся солнце. */
+    private static int iconFor(LumenBridge.State state) {
+        if (state.installed && state.known && state.sleeping) {
+            return R.drawable.ic_tile_screen_night;
+        }
+        if (state.installed && state.known && state.automatic) {
+            return R.drawable.ic_tile_screen_auto;
+        }
+        return R.drawable.ic_tile_screen;
     }
 
     private static void setSubtitle(Tile tile, String text) {

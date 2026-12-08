@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-  Иконка плитки «Экран» (ScreenTileService). Солнце над горизонтом, 24dp.
-  Белая заливка: SystemUI сам красит активную плитку акцентом,
-  неактивную оставляет серой. Чёрный на тёмной шторке пропадёт.
+  Значок дня плитки «Экран». Солнце над горизонтом, 24dp.
+  Ночь — ic_tile_screen_night, авто — ic_tile_screen_auto.
+  Белая заливка: SystemUI сам красит активную плитку акцентом.
 -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="24dp"

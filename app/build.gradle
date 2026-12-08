@@ -34,7 +34,8 @@ android {
         minSdk 26
         targetSdk 34
         // Служебный счётчик. Не выводить из номера журнала и не уменьшать.
-        versionCode 4
+        // 5 — пакет, где «Откл.» жмёт паузу уведомления, а не мастер-режим.
+        versionCode 5
         versionName journal.version.toString()
     }
 
