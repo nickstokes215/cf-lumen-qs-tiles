@@ -1,7 +1,28 @@
-// Модуль приложения. Библиотек нет: только SDK.
-// namespace обязан совпадать с пакетом java, иначе R не находится.
+// Что: модуль Android. Библиотек нет, только SDK.
+// Зачем: собрать один пакет eu.chainfire.lumen.qs для плиток быстрых настроек.
+// Когда: scripts/build-apk.sh и workflow «Релиз». Сборку сайта и других систем отсюда не добавлять.
+// Нельзя сломать:
+//   - versionName равен номеру changelog.json. Служебный versionCode к нему не привязан,
+//     растёт на единицу только когда в релиз идёт новый пакет, и назад не откатывается;
+//   - номер с ведущим нулём Android в versionName принимает. На витрину, в тег и в имя файла
+//     всё равно идёт человеческий номер из журнала, не versionCode;
+//   - release подписывается только если сборщик положил keystore.properties
+//     (универсальный ключ разработчика, CN=Android Debug). Файла ключа в репозитории нет;
+//   - нет keystore.properties — release не подписывается отладочным ключом этой машины
+//     и не подписывается личным ключом другого проекта;
+//   - отпечаток уже выпущенных пакетов: signing.sha256. Подменять его, чтобы сборка прошла, нельзя;
+//   - namespace совпадает с пакетом java, иначе R не находится.
+//   - блок plugins остаётся первым исполняемым блоком. Код выше него Gradle не примет.
 plugins {
     id "com.android.application"
+}
+
+def journal = new groovy.json.JsonSlurper().parse(rootProject.file("changelog.json"))
+
+def keystoreProperties = new Properties()
+def keystorePropertiesFile = rootProject.file("keystore.properties")
+if (keystorePropertiesFile.exists()) {
+    keystorePropertiesFile.withInputStream { keystoreProperties.load(it) }
 }
 
 android {
@@ -12,15 +33,32 @@ android {
         applicationId "eu.chainfire.lumen.qs"
         minSdk 26
         targetSdk 34
+        // Служебный счётчик. Не выводить из номера журнала и не уменьшать.
         versionCode 4
-        versionName "1.0"
+        versionName journal.version.toString()
+    }
+
+    signingConfigs {
+        // Универсальный ключ разработчика. Не личная подпись и не ключ магазина.
+        universal {
+            if (keystorePropertiesFile.exists()) {
+                storeFile rootProject.file(keystoreProperties["storeFile"])
+                storePassword keystoreProperties["storePassword"]
+                keyAlias keystoreProperties["keyAlias"]
+                keyPassword keystoreProperties["keyPassword"]
+            }
+        }
     }
 
     buildTypes {
         release {
             minifyEnabled false
             shrinkResources false
+            if (keystorePropertiesFile.exists()) {
+                signingConfig signingConfigs.universal
+            }
         }
+        // Локальная проверка. На страницу релиза эта подпись не кладётся.
         debug {
             minifyEnabled false
         }

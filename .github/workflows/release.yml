@@ -1,0 +1,120 @@
+# Что: единственная кнопка выкладки. Собирает Android-APK и кладёт его в GitHub Release.
+# Зачем: один номер из журнала на все двери. Других оболочек у проекта нет, и «заодно» их не собирать.
+# Когда: тег без буквы v или ручной запуск «Релиз». Push в ветку релиз не открывает.
+# Нельзя сломать:
+#   - заголовок строго «CF.Lumen QS Tiles [номер]», скобки обязательны, номер из changelog.json;
+#   - файл на витрине строго cf-lumen-qs-tiles_номер.apk;
+#   - versionName пишет Gradle из журнала, versionCode workflow не трогает;
+#   - текст пишет scripts/release-body.py: абзац .github/RELEASE.md, «Что нового» не клеится только к 1.0;
+#   - подпись — универсальный ключ разработчика из секретов LUMEN_QS_KEYSTORE_BASE64 и LUMEN_QS_STORE_PASS;
+#   - это не личный ключ другого проекта и не подпись магазина;
+#   - нет секрета — в релиз уходит dist/cf-lumen-qs-tiles.apk, новая подпись не выдумывается;
+#   - отпечаток сверяется с signing.sha256, файл ради зелёной сборки не подменять.
+name: Релиз
+
+on:
+  workflow_dispatch:
+  push:
+    tags:
+      - "*"
+
+permissions:
+  contents: write
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Версия
+        id: ver
+        run: |
+          python3 - <<'PY'
+          import json, os
+          ver = json.load(open("changelog.json"))["version"]
+          ref_type = os.environ.get("GITHUB_REF_TYPE", "")
+          ref_name = os.environ.get("GITHUB_REF_NAME", ver)
+          if ref_type == "tag":
+              tag = ref_name[1:] if ref_name.startswith("v") else ref_name
+          else:
+              tag = ver
+          if tag != ver:
+              raise SystemExit("Тег %s не равен номеру журнала %s" % (tag, ver))
+          with open(os.environ["GITHUB_OUTPUT"], "a") as f:
+              f.write("version=%s\n" % ver)
+              f.write("tag=%s\n" % tag)
+              f.write("asset=cf-lumen-qs-tiles_%s.apk\n" % ver)
+          PY
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Ключ подписи
+        env:
+          LUMEN_QS_KEYSTORE_BASE64: ${{ secrets.LUMEN_QS_KEYSTORE_BASE64 }}
+          LUMEN_QS_STORE_PASS: ${{ secrets.LUMEN_QS_STORE_PASS }}
+        run: |
+          if [ -n "${LUMEN_QS_KEYSTORE_BASE64:-}" ]; then
+            test -n "${LUMEN_QS_STORE_PASS:-}"
+            echo "$LUMEN_QS_KEYSTORE_BASE64" | base64 -d > /tmp/lumen-qs-universal.jks
+            echo "keystore_from=secret" >> "$GITHUB_ENV"
+          elif [ -f dist/cf-lumen-qs-tiles.apk ]; then
+            echo "Нет секрета ключа. В релиз уйдёт dist/cf-lumen-qs-tiles.apk"
+            echo "keystore_from=spare" >> "$GITHUB_ENV"
+          else
+            echo "Нет секрета и нет запасного APK. Отладочная подпись не создаётся."
+            exit 1
+          fi
+
+      - uses: android-actions/setup-android@v4
+        if: env.keystore_from == 'secret'
+        with:
+          packages: "platforms;android-34 build-tools;34.0.0"
+
+      - name: Собрать APK
+        if: env.keystore_from == 'secret'
+        env:
+          LUMEN_QS_STORE_PASS: ${{ secrets.LUMEN_QS_STORE_PASS }}
+          LUMEN_QS_KEY_ALIAS: ${{ secrets.LUMEN_QS_KEY_ALIAS }}
+          LUMEN_QS_KEY_PASS: ${{ secrets.LUMEN_QS_KEY_PASS }}
+        run: |
+          printf 'sdk.dir=%s\n' "$ANDROID_HOME" > local.properties
+          export LUMEN_QS_KEYSTORE=/tmp/lumen-qs-universal.jks
+          sh scripts/build-apk.sh
+          cp dist/cf-lumen-qs-tiles.apk "cf-lumen-qs-tiles_${{ steps.ver.outputs.version }}.apk"
+
+      - name: APK из дерева
+        if: env.keystore_from == 'spare'
+        run: |
+          python3 - dist/cf-lumen-qs-tiles.apk signing.sha256 <<'PY'
+          import subprocess, sys
+          apk, expected_path = sys.argv[1], sys.argv[2]
+          expected = open(expected_path, encoding="utf-8").read().strip().lower()
+          out = subprocess.check_output(["keytool", "-printcert", "-jarfile", apk], text=True)
+          digest = ""
+          for line in out.splitlines():
+              if "SHA256:" in line:
+                  digest = line.split("SHA256:", 1)[1].strip().replace(":", "").lower()
+                  break
+          if digest != expected:
+              sys.stderr.write("Отпечаток запасного APK не совпал с signing.sha256\n")
+              raise SystemExit(1)
+          print("отпечаток совпал")
+          PY
+          cp dist/cf-lumen-qs-tiles.apk "cf-lumen-qs-tiles_${{ steps.ver.outputs.version }}.apk"
+
+      - name: Текст релиза
+        run: python3 scripts/release-body.py "${{ steps.ver.outputs.version }}" > release-body.md
+
+      - uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.ver.outputs.tag }}
+          name: CF.Lumen QS Tiles [${{ steps.ver.outputs.version }}]
+          files: cf-lumen-qs-tiles_${{ steps.ver.outputs.version }}.apk
+          fail_on_unmatched_files: true
+          make_latest: true
+          body_path: release-body.md

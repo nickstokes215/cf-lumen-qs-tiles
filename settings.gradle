@@ -1,3 +1,5 @@
+// Имя каталога Gradle. Это не заголовок релиза и не имя файла на витрине.
+// Витрина: «CF.Lumen QS Tiles [номер]» и cf-lumen-qs-tiles_номер.apk. Номер берётся из changelog.json.
 pluginManagement {
     repositories {
         google()

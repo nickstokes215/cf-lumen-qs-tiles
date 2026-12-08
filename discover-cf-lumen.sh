@@ -1,8 +1,8 @@
 #!/system/bin/sh
-# Разведка CF.lumen с телефона. Только чтение, ничего не переключает.
-# Запуск из Termux от root:
-#   su -c sh /sdcard/Download/discover-cf-lumen.sh
-# Если скрипт уже запущен от root, вложенный su не обязателен.
+# Что: чтение состава CF.lumen в текстовый файл на телефоне.
+# Зачем: сверить имена компонентов, не включая фильтр.
+# Когда: вручную из Termux, от root. Сборку пакета этот файл не делает.
+# Нельзя сломать: скрипт только читает. Broadcast он не шлёт и настройки CF.lumen не пишет.
 
 PKG=eu.chainfire.lumen
 OUT=/sdcard/Download/cf-lumen-discovery.txt
