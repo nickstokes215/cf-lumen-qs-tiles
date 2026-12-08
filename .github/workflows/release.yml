@@ -2,7 +2,7 @@
 # Зачем: один номер из журнала на все двери. Других оболочек у проекта нет, и «заодно» их не собирать.
 # Когда: тег без буквы v или ручной запуск «Релиз». Push в ветку релиз не открывает.
 # Нельзя сломать:
-#   - заголовок строго «CF.Lumen QS Tiles [номер]», скобки обязательны, номер из changelog.json;
+#   - заголовок строго «CF.lumen QS Tiles [номер]», скобки обязательны, номер из changelog.json;
 #   - файл на витрине строго cf-lumen-qs-tiles_номер.apk;
 #   - versionName пишет Gradle из журнала, versionCode workflow не трогает;
 #   - текст пишет scripts/release-body.py: абзац .github/RELEASE.md, «Что нового» не клеится только к 1.0;
@@ -100,7 +100,7 @@ jobs:
       - uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ steps.ver.outputs.tag }}
-          name: CF.Lumen QS Tiles [${{ steps.ver.outputs.version }}]
+          name: CF.lumen QS Tiles [${{ steps.ver.outputs.version }}]
           files: cf-lumen-qs-tiles_${{ steps.ver.outputs.version }}.apk
           fail_on_unmatched_files: true
           make_latest: true

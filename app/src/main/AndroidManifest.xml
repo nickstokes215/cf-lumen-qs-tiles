@@ -9,7 +9,14 @@
     <!--
       Android 11+ прячет чужие пакеты. Без queries не увидеть activity и receiver CF.lumen.
       QUERY_ALL_PACKAGES намеренно не запрашивается.
+      USE_EXACT_ALARM — отсчёт «60 мин» будит плитку раз в минуту, даже если шторка закрыта
+      и энергосбережение усыпило процесс. Без точного будильника цифра застывает.
+      SCHEDULE_EXACT_ALARM — запас, если точный будильник на этой прошивке только так.
     -->
+    <uses-permission android:name="android.permission.USE_EXACT_ALARM" />
+    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+
     <queries>
         <package android:name="eu.chainfire.lumen" />
         <intent>
@@ -88,8 +95,22 @@
         </activity>
 
         <!--
+          Тик паузы и загрузка телефона. exported=true из-за BOOT_COMPLETED.
+          Чужое приложение может только попросить плитку перечитать часы, не включить фильтр.
+        -->
+        <receiver
+            android:name=".PauseTickReceiver"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="eu.chainfire.lumen.qs.PAUSE_TICK" />
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+            </intent-filter>
+        </receiver>
+
+        <!--
+          Слушатель уведомлений CF.lumen.
           exported=true и permission BIND_NOTIFICATION_LISTENER_SERVICE —
-          стандартная обвязка слушателя. Включает его root-команда, не пользовательский экран.
+          стандартная обвязка. Включает его root-команда, не пользовательский экран.
         -->
         <service
             android:name=".LumenNotificationListener"

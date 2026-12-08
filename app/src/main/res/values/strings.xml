@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <!-- Имя в списке приложений и в редакторе быстрых настроек. В лаунчере его нет. -->
-    <string name="app_name">CF.Lumen QS Tiles</string>
+    <string name="app_name">CF.lumen QS Tiles</string>
     <!--
       Заголовки фиксированные. publish() обязан ставить ровно эти строки.
       OxygenOS помнит плитку по метке и выкидывает её, если метка меняется.

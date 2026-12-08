@@ -33,8 +33,8 @@ import java.util.Locale;
  *     «Ночь» / «День» жмут Sleep / Wake, пока фильтр включён.
  *  2. Явный broadcast протокола Locale на RemoteControlFireReceiver.
  *     Внутри extra BUNDLE лежит строка фильтра. Так шлёт плагин Tasker.
- *     Для «Откл.» этот путь запрещён: строка disabled;-3 включает мастер-режим
- *     Disabled насовсем, а не паузу на 60 минут.
+ *     Для короткого «Откл.» этот путь запрещён: строка disabled;-3 включает
+ *     мастер-режим Disabled насовсем. Её шлёт только долгое нажатие плитки «CF.lumen».
  *  3. Тот же приёмник через root: am broadcast. sendBroadcast не кидает ошибку,
  *     даже если приёмник промолчал, поэтому root-команда уходит всегда и она
  *     абсолютная: повтор той же строки безопасен. Для паузы тоже не используется.
@@ -45,8 +45,9 @@ import java.util.Locale;
  *                 потому что в настройках включены Sleep in the dark и расписание.
  *   auto;-3       мастер-режим Automatic. Долгое нажатие «Экрана».
  *                 Днём, если дневной фильтр Disabled, экран не красится до заката.
- *   disabled;-3   мастер-режим Disabled насовсем. Плитка «CF.lumen» эту строку не шлёт:
- *                 «Откл.» — только кнопка Disable в уведомлении, пауза 60 минут.
+ *   disabled;-3   мастер-режим Disabled насовсем. Долгое нажатие плитки «CF.lumen».
+ *                 Короткое нажатие эту строку не шлёт: оно жмёт кнопку Disable
+ *                 в уведомлении, пауза 60 минут.
  * Хвост -3 значит «яркость не трогать». Третье поле из prefs (;0) в команду не пишем.
  * Файл /sdcard/lumen-qs.conf переопределяет строки без пересборки.
  *
@@ -203,6 +204,8 @@ public final class LumenBridge {
         Log.i(TAG, "авто → " + spec.automatic);
         if (sendFilter(ctx, spec.automatic)) {
             remember(ctx, false, true, true);
+            rememberPause(ctx, 0L, false);
+            PauseClock.cancel(ctx);
         }
         refreshTiles(ctx);
     }
@@ -225,11 +228,13 @@ public final class LumenBridge {
         if (hit == 1) {
             remember(ctx, cached.sleeping, false, cached.automatic);
             rememberPause(ctx, System.currentTimeMillis() + PAUSE_MS, false);
+            PauseClock.schedule(ctx);
             return;
         }
         if (hit == 2) {
             remember(ctx, cached.sleeping, true, cached.automatic);
             rememberPause(ctx, 0L, false);
+            PauseClock.cancel(ctx);
             return;
         }
         Log.w(TAG, "в уведомлении нет Disable/Enable, мастер-режим не меняю");
@@ -299,8 +304,14 @@ public final class LumenBridge {
         boolean automatic = hint != null && hint.known ? hint.automatic : cached.automatic;
 
         if (live.disable != null && live.enable == null) {
+            // Кнопка Disable в старом слепке ещё видна, хотя пауза уже началась. Не стирать отсчёт.
+            boolean snapFresh = LumenNotificationListener.updatedAt > sp.getLong(KEY_AT, 0L);
+            if (pauseUntil > now && !snapFresh) {
+                return;
+            }
             remember(ctx, sleeping, true, automatic);
             rememberPause(ctx, 0L, false);
+            PauseClock.cancel(ctx);
             return;
         }
         if (live.enable != null && live.disable == null) {
@@ -308,11 +319,13 @@ public final class LumenBridge {
             if (masterOff) {
                 remember(ctx, false, false, false);
                 rememberPause(ctx, 0L, false);
+                PauseClock.cancel(ctx);
             } else if (pauseUntil > now) {
                 remember(ctx, sleeping, false, automatic);
             } else {
                 remember(ctx, sleeping, false, automatic);
                 rememberPause(ctx, 0L, true);
+                PauseClock.cancel(ctx);
             }
             return;
         }
@@ -324,7 +337,23 @@ public final class LumenBridge {
         }
     }
 
-    /** Долгое нажатие плитки «CF.lumen». Сначала кнопка Options из уведомления. */
+    /**
+     * Долгое нажатие плитки «CF.lumen».
+     * Мастер-режим Disabled насовсем, строка disabled;-3.
+     * Это не пауза на 60 минут и не окно настроек.
+     */
+    public static void disableMaster(Context ctx) {
+        Spec spec = loadSpec();
+        Log.i(TAG, "мастер выкл → " + spec.disable);
+        if (sendFilter(ctx, spec.disable)) {
+            remember(ctx, false, false, false);
+            rememberPause(ctx, 0L, false);
+            PauseClock.cancel(ctx);
+        }
+        refreshTiles(ctx);
+    }
+
+    /** Запасной вход в окно CF.lumen. Долгое нажатие плитки сюда больше не ведёт. */
     public static void openOptions(Context ctx) {
         if (clickOptions()) {
             return;
@@ -756,6 +785,23 @@ public final class LumenBridge {
                 .putBoolean(KEY_KNOWN, true)
                 .putLong(KEY_AT, System.currentTimeMillis())
                 .commit();
+    }
+
+    /** Момент конца паузы. 0 — отсчёта нет. Будильник читает это, а не копит тики. */
+    public static long pauseUntil(Context ctx) {
+        return ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+                .getLong(KEY_PAUSE_UNTIL, 0L);
+    }
+
+    /** Минуты вышли: записать «фильтр снова включён», чтобы следующий тик не крутился вечно. */
+    public static void finishPauseIfElapsed(Context ctx) {
+        long until = pauseUntil(ctx);
+        if (until <= 0L || until > System.currentTimeMillis()) {
+            return;
+        }
+        State cached = readCached(ctx);
+        remember(ctx, cached.sleeping, true, cached.automatic);
+        rememberPause(ctx, 0L, false);
     }
 
     /** until == 0 сбрасывает отсчёт. temp — пауза есть, а минут мы не знаем. */

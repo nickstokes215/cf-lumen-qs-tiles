@@ -10,7 +10,8 @@ import android.util.Log;
 /**
  * Прокси долгого нажатия.
  * SystemUI кладёт в extra COMPONENT_NAME, какую плитку держали.
- * «Экран» → мастер-режим Automatic. «CF.lumen» → экран Options.
+ * «Экран» → мастер-режим Automatic.
+ * «CF.lumen» → мастер-режим Disabled насовсем (disabled;-3), не пауза и не настройки.
  *
  * Окна нет (Theme.NoDisplay). setContentView вызывать нельзя.
  */
@@ -19,8 +20,8 @@ public final class TileLongPressActivity extends Activity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        final Context app = getApplicationContext();
         if (isScreenTile(getIntent())) {
-            final Context app = getApplicationContext();
             Thread worker = new Thread(new Runnable() {
                 @Override
                 public void run() {
@@ -33,11 +34,17 @@ public final class TileLongPressActivity extends Activity {
             }, "lumen-auto");
             worker.start();
         } else {
-            try {
-                LumenBridge.openOptions(this);
-            } catch (Throwable t) {
-                Log.e(LumenBridge.TAG, "TileLongPressActivity", t);
-            }
+            Thread worker = new Thread(new Runnable() {
+                @Override
+                public void run() {
+                    try {
+                        LumenBridge.disableMaster(app);
+                    } catch (Throwable t) {
+                        Log.e(LumenBridge.TAG, "мастер выкл", t);
+                    }
+                }
+            }, "lumen-master-off");
+            worker.start();
         }
         finish();
         overridePendingTransition(0, 0);

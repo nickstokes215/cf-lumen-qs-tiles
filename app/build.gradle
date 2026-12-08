@@ -34,8 +34,8 @@ android {
         minSdk 26
         targetSdk 34
         // Служебный счётчик. Не выводить из номера журнала и не уменьшать.
-        // 6 — нажатие «CF.lumen» не ждёт root, подпись показывает остаток паузы.
-        versionCode 6
+        // 7 — отсчёт паузы будит плитку сам, долгое нажатие выключает фильтр совсем.
+        versionCode 7
         versionName journal.version.toString()
     }
 

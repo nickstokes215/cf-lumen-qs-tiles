@@ -1,5 +1,7 @@
 package eu.chainfire.lumen.qs;
 
+import android.content.ComponentName;
+import android.content.Context;
 import android.graphics.drawable.Icon;
 import android.os.Handler;
 import android.os.Looper;
@@ -7,18 +9,22 @@ import android.service.quicksettings.Tile;
 import android.service.quicksettings.TileService;
 import android.util.Log;
 
+import java.lang.ref.WeakReference;
+
 /**
  * Плитка питания CF.lumen.
  *
  * Короткое нажатие сразу меняет подпись и только потом жмёт кнопку уведомления.
  * Disable гасит фильтр на 60 минут, подпись «60 мин» и дальше по убыванию.
- * Enable снимает паузу, подпись снова «Вкл.». Мастер-режим Disabled эта плитка
- * не включает. На пути нажатия нет su и нет dumpsys: иначе шторка замирает.
- *
- * Долгое нажатие открывает настройки CF.lumen.
+ * Цифру двигает будильник, не только открытая шторка: иначе отсчёт застывает.
+ * Enable снимает паузу, подпись снова «Вкл.».
+ * Долгое нажатие — мастер-режим Disabled насовсем, не настройки.
  * Заголовок всегда «CF.lumen». Метку менять нельзя: OxygenOS выкидывает плитку.
  */
 public final class PowerTileService extends TileService {
+
+    private static WeakReference<PowerTileService> current =
+            new WeakReference<PowerTileService>(null);
 
     private final Handler main = new Handler(Looper.getMainLooper());
     private long lastClick;
@@ -36,11 +42,13 @@ public final class PowerTileService extends TileService {
 
     @Override
     public void onStartListening() {
+        current = new WeakReference<PowerTileService>(this);
         final LumenBridge.State shown = LumenBridge.readState(this);
         publish(shown);
         main.removeCallbacks(tick);
         if (shown.pauseMinutes > 0) {
             main.postDelayed(tick, 20000L);
+            PauseClock.schedule(this);
         }
         final android.content.Context app = getApplicationContext();
         Thread probe = new Thread(new Runnable() {
@@ -65,7 +73,26 @@ public final class PowerTileService extends TileService {
 
     @Override
     public void onStopListening() {
+        // Будильник здесь не отменять. Шторка закрылась — отсчёт должен идти дальше.
         main.removeCallbacks(tick);
+    }
+
+    /** Будильник паузы. Если плитка ещё жива, подпись обновляется сразу. */
+    static void poke(Context ctx) {
+        PowerTileService svc = current == null ? null : current.get();
+        if (svc != null) {
+            svc.main.post(new Runnable() {
+                @Override
+                public void run() {
+                    svc.publish(LumenBridge.readState(svc));
+                }
+            });
+        }
+        try {
+            TileService.requestListeningState(ctx, new ComponentName(ctx, PowerTileService.class));
+        } catch (Throwable t) {
+            Log.w(LumenBridge.TAG, "requestListeningState", t);
+        }
     }
 
     @Override

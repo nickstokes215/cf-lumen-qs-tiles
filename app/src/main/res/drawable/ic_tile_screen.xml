@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-  День плитки «Экран». Солнце с восемью лучами, без линии горизонта.
-  Белая заливка: цвет состояния задаёт шторка.
+  День плитки «Экран». Круг и восемь лучей: прямые короткие, диагональные — ромбы.
+  Так выглядит образец. Белая заливка, цвет задаёт шторка.
 -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="24dp"
@@ -11,22 +11,12 @@
 
     <path
         android:fillColor="#FFFFFFFF"
-        android:pathData="M12,7.15a4.85,4.85 0,1 1,0 9.7a4.85,4.85 0,1 1,0 -9.7" />
+        android:pathData="M12,6.35a5.65,5.65 0,1 1,0 11.3a5.65,5.65 0,1 1,0 -11.3" />
 
-    <group
-        android:pivotX="12"
-        android:pivotY="12">
+    <group android:pivotX="12" android:pivotY="12">
         <path
             android:fillColor="#FFFFFFFF"
-            android:pathData="M11.2,0.85h1.6v3.35h-1.6z" />
-    </group>
-    <group
-        android:pivotX="12"
-        android:pivotY="12"
-        android:rotation="45">
-        <path
-            android:fillColor="#FFFFFFFF"
-            android:pathData="M11.2,0.85h1.6v3.35h-1.6z" />
+            android:pathData="M11.22,0.7h1.56v3.15h-1.56z" />
     </group>
     <group
         android:pivotX="12"
@@ -34,15 +24,7 @@
         android:rotation="90">
         <path
             android:fillColor="#FFFFFFFF"
-            android:pathData="M11.2,0.85h1.6v3.35h-1.6z" />
-    </group>
-    <group
-        android:pivotX="12"
-        android:pivotY="12"
-        android:rotation="135">
-        <path
-            android:fillColor="#FFFFFFFF"
-            android:pathData="M11.2,0.85h1.6v3.35h-1.6z" />
+            android:pathData="M11.22,0.7h1.56v3.15h-1.56z" />
     </group>
     <group
         android:pivotX="12"
@@ -50,15 +32,7 @@
         android:rotation="180">
         <path
             android:fillColor="#FFFFFFFF"
-            android:pathData="M11.2,0.85h1.6v3.35h-1.6z" />
-    </group>
-    <group
-        android:pivotX="12"
-        android:pivotY="12"
-        android:rotation="225">
-        <path
-            android:fillColor="#FFFFFFFF"
-            android:pathData="M11.2,0.85h1.6v3.35h-1.6z" />
+            android:pathData="M11.22,0.7h1.56v3.15h-1.56z" />
     </group>
     <group
         android:pivotX="12"
@@ -66,7 +40,32 @@
         android:rotation="270">
         <path
             android:fillColor="#FFFFFFFF"
-            android:pathData="M11.2,0.85h1.6v3.35h-1.6z" />
+            android:pathData="M11.22,0.7h1.56v3.15h-1.56z" />
+    </group>
+
+    <group
+        android:pivotX="12"
+        android:pivotY="12"
+        android:rotation="45">
+        <path
+            android:fillColor="#FFFFFFFF"
+            android:pathData="M12,1.05l1.22,1.55l-1.22,1.55l-1.22,-1.55z" />
+    </group>
+    <group
+        android:pivotX="12"
+        android:pivotY="12"
+        android:rotation="135">
+        <path
+            android:fillColor="#FFFFFFFF"
+            android:pathData="M12,1.05l1.22,1.55l-1.22,1.55l-1.22,-1.55z" />
+    </group>
+    <group
+        android:pivotX="12"
+        android:pivotY="12"
+        android:rotation="225">
+        <path
+            android:fillColor="#FFFFFFFF"
+            android:pathData="M12,1.05l1.22,1.55l-1.22,1.55l-1.22,-1.55z" />
     </group>
     <group
         android:pivotX="12"
@@ -74,6 +73,6 @@
         android:rotation="315">
         <path
             android:fillColor="#FFFFFFFF"
-            android:pathData="M11.2,0.85h1.6v3.35h-1.6z" />
+            android:pathData="M12,1.05l1.22,1.55l-1.22,1.55l-1.22,-1.55z" />
     </group>
 </vector>
