@@ -11,7 +11,7 @@ import android.util.Log;
  * Прокси долгого нажатия.
  * SystemUI кладёт в extra COMPONENT_NAME, какую плитку держали.
  * «Экран» → мастер-режим Automatic.
- * «CF.lumen» → мастер-режим Disabled насовсем (disabled;-3), не пауза и не настройки.
+ * «CF.lumen» → выключить фильтр совсем. Если он уже выключен совсем, удержание включает его обратно.
  *
  * Окна нет (Theme.NoDisplay). setContentView вызывать нельзя.
  */

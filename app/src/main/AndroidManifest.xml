@@ -41,7 +41,7 @@
         <service
             android:name=".ScreenTileService"
             android:exported="true"
-            android:icon="@drawable/ic_tile_screen"
+            android:icon="@drawable/ic_screen_day"
             android:label="@string/tile_screen_label"
             android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
             <intent-filter>

@@ -14,11 +14,10 @@ import java.lang.ref.WeakReference;
 /**
  * Плитка питания CF.lumen.
  *
- * Короткое нажатие сразу меняет подпись и только потом жмёт кнопку уведомления.
- * Disable гасит фильтр на 60 минут, подпись «60 мин» и дальше по убыванию.
- * Цифру двигает будильник, не только открытая шторка: иначе отсчёт застывает.
- * Enable снимает паузу, подпись снова «Вкл.».
- * Долгое нажатие — мастер-режим Disabled насовсем, не настройки.
+ * Короткое нажатие — пауза на 60 минут кнопкой уведомления, подпись «60 мин».
+ * Если фильтр выключен совсем (подпись «Выкл.»), короткое нажатие включает его
+ * обратно. Кнопка Enable этого не умеет, поэтому шлётся последняя строка фильтра.
+ * Долгое нажатие выключает совсем. Повторное долгое нажатие включает обратно.
  * Заголовок всегда «CF.lumen». Метку менять нельзя: OxygenOS выкидывает плитку.
  */
 public final class PowerTileService extends TileService {
@@ -148,6 +147,9 @@ public final class PowerTileService extends TileService {
         } else if ("pause".equals(state.detail)) {
             tile.setState(Tile.STATE_INACTIVE);
             setSubtitle(tile, getString(R.string.sub_paused));
+        } else if (LumenBridge.isMasterOff(state)) {
+            tile.setState(Tile.STATE_INACTIVE);
+            setSubtitle(tile, getString(R.string.sub_hard_off));
         } else if (!state.known) {
             tile.setState(Tile.STATE_INACTIVE);
             setSubtitle(tile, getString(R.string.sub_off));

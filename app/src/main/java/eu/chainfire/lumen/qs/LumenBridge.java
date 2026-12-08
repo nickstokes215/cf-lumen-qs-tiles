@@ -83,6 +83,8 @@ public final class LumenBridge {
     private static final String KEY_AT = "at";
     /** Момент, когда пауза CF.lumen должна кончиться. 0 — отсчёта нет. */
     private static final String KEY_PAUSE_UNTIL = "pause_until";
+    /** Фильтр выключен строкой disabled;-3, а не паузой на 60 минут. */
+    private static final String KEY_MASTER = "master_off";
     /**
      * В шторке Enable, а нашего отсчёта нет: фильтр погашен кнопкой, но сколько
      * минут осталось, CF.lumen нам не сообщает. Это не мастер-режим.
@@ -211,6 +213,12 @@ public final class LumenBridge {
     }
 
     public static void togglePower(Context ctx) {
+        // Полное выключение кнопка уведомления не снимает. Сначала вернуть фильтр,
+        // иначе короткое нажатие на 60 минут некуда жать: кнопки Disable уже нет.
+        if (isMasterOff(readCached(ctx))) {
+            restoreFilter(ctx);
+            return;
+        }
         // Только PendingIntent кнопки уведомления. su, settings и dumpsys здесь нельзя:
         // они держат system_server, и шторка замирает на несколько секунд.
         int hit = LumenNotificationListener.clickFirst(new LumenNotificationListener.TitleTest() {
@@ -224,16 +232,19 @@ public final class LumenBridge {
                 return isEnableTitle(title);
             }
         });
-        State cached = readCached(ctx);
         if (hit == 1) {
-            remember(ctx, cached.sleeping, false, cached.automatic);
+            State mode = readCached(ctx);
+            remember(ctx, mode.sleeping, false, mode.automatic);
             rememberPause(ctx, System.currentTimeMillis() + PAUSE_MS, false);
+            setMaster(ctx, false);
             PauseClock.schedule(ctx);
             return;
         }
         if (hit == 2) {
-            remember(ctx, cached.sleeping, true, cached.automatic);
+            State mode = readCached(ctx);
+            remember(ctx, mode.sleeping, true, mode.automatic);
             rememberPause(ctx, 0L, false);
+            setMaster(ctx, false);
             PauseClock.cancel(ctx);
             return;
         }
@@ -311,46 +322,86 @@ public final class LumenBridge {
             }
             remember(ctx, sleeping, true, automatic);
             rememberPause(ctx, 0L, false);
+            setMaster(ctx, false);
             PauseClock.cancel(ctx);
             return;
         }
         if (live.enable != null && live.disable == null) {
             boolean masterOff = hint != null && hint.known && !hint.enabled;
             if (masterOff) {
-                remember(ctx, false, false, false);
+                remember(ctx, cached.sleeping, false, cached.automatic);
                 rememberPause(ctx, 0L, false);
+                setMaster(ctx, true);
                 PauseClock.cancel(ctx);
             } else if (pauseUntil > now) {
                 remember(ctx, sleeping, false, automatic);
             } else {
                 remember(ctx, sleeping, false, automatic);
                 rememberPause(ctx, 0L, true);
+                setMaster(ctx, false);
                 PauseClock.cancel(ctx);
             }
             return;
         }
         if (hint != null && hint.known && pauseUntil <= now) {
-            remember(ctx, hint.sleeping, hint.enabled, hint.automatic);
-            if (hint.enabled) {
+            if (!hint.enabled) {
+                remember(ctx, cached.sleeping, false, cached.automatic);
+                setMaster(ctx, true);
+            } else {
+                remember(ctx, hint.sleeping, true, hint.automatic);
                 rememberPause(ctx, 0L, false);
+                setMaster(ctx, false);
             }
         }
     }
 
     /**
      * Долгое нажатие плитки «CF.lumen».
-     * Мастер-режим Disabled насовсем, строка disabled;-3.
-     * Это не пауза на 60 минут и не окно настроек.
+     * Если фильтр уже выключен совсем — вернуть последний режим.
+     * Иначе строка disabled;-3. Ночь, день и автомат при этом не забываются:
+     * иначе короткое нажатие не знает, что включать обратно.
      */
     public static void disableMaster(Context ctx) {
+        if (isMasterOff(readCached(ctx))) {
+            restoreFilter(ctx);
+            return;
+        }
         Spec spec = loadSpec();
         Log.i(TAG, "мастер выкл → " + spec.disable);
+        State mode = readCached(ctx);
         if (sendFilter(ctx, spec.disable)) {
-            remember(ctx, false, false, false);
+            remember(ctx, mode.sleeping, false, mode.automatic);
             rememberPause(ctx, 0L, false);
+            setMaster(ctx, true);
             PauseClock.cancel(ctx);
         }
         refreshTiles(ctx);
+    }
+
+    /**
+     * Снять мастер-режим Disabled. Кнопка Enable в уведомлении этого не делает:
+     * она снимает только паузу на 60 минут. Сюда уходит последняя строка фильтра.
+     */
+    public static void restoreFilter(Context ctx) {
+        State mode = readCached(ctx);
+        Spec spec = loadSpec();
+        String filter = mode.automatic ? spec.automatic : (mode.sleeping ? spec.sleep : spec.wake);
+        Log.i(TAG, "вернуть фильтр → " + filter);
+        if (sendFilter(ctx, filter)) {
+            remember(ctx, mode.sleeping, true, mode.automatic);
+            rememberPause(ctx, 0L, false);
+            setMaster(ctx, false);
+        }
+        refreshTiles(ctx);
+    }
+
+    public static boolean isMasterOff(State state) {
+        if (state == null || !state.known || state.enabled || state.pauseMinutes > 0) {
+            return false;
+        }
+        // «Пауза» — это 60 минут без нашего отсчёта. Всё остальное «выключено» —
+        // мастер-режим. Кнопка Enable его не снимает.
+        return !"pause".equals(state.detail);
     }
 
     /** Запасной вход в окно CF.lumen. Долгое нажатие плитки сюда больше не ведёт. */
@@ -802,6 +853,14 @@ public final class LumenBridge {
         State cached = readCached(ctx);
         remember(ctx, cached.sleeping, true, cached.automatic);
         rememberPause(ctx, 0L, false);
+        setMaster(ctx, false);
+    }
+
+    private static void setMaster(Context ctx, boolean master) {
+        ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+                .edit()
+                .putBoolean(KEY_MASTER, master)
+                .commit();
     }
 
     /** until == 0 сбрасывает отсчёт. temp — пауза есть, а минут мы не знаем. */
@@ -834,6 +893,9 @@ public final class LumenBridge {
             enabled = true;
         } else if (!enabled && sp.getBoolean(KEY_TEMP, false)) {
             detail = "pause";
+        } else if (sp.getBoolean(KEY_MASTER, false)) {
+            enabled = false;
+            detail = "master";
         }
         return new State(
                 isInstalled(ctx),

@@ -1,6 +1,5 @@
 package eu.chainfire.lumen.qs;
 
-import android.graphics.drawable.Icon;
 import android.os.Handler;
 import android.os.Looper;
 import android.service.quicksettings.Tile;
@@ -77,7 +76,7 @@ public final class ScreenTileService extends TileService {
         if (tile == null) {
             return;
         }
-        tile.setIcon(Icon.createWithResource(this, iconFor(state)));
+        tile.setIcon(TileIcons.fresh(this, iconFor(state)));
         tile.setLabel(getString(R.string.tile_screen_label));
         if (!state.installed) {
             tile.setState(Tile.STATE_UNAVAILABLE);
@@ -101,12 +100,12 @@ public final class ScreenTileService extends TileService {
     /** День, ночь и авто — три разных значка. Пока состояние неизвестно, остаётся солнце. */
     private static int iconFor(LumenBridge.State state) {
         if (state.installed && state.known && state.sleeping) {
-            return R.drawable.ic_tile_screen_night;
+            return R.drawable.ic_screen_night;
         }
         if (state.installed && state.known && state.automatic) {
-            return R.drawable.ic_tile_screen_auto;
+            return R.drawable.ic_screen_auto;
         }
-        return R.drawable.ic_tile_screen;
+        return R.drawable.ic_screen_day;
     }
 
     private static void setSubtitle(Tile tile, String text) {
