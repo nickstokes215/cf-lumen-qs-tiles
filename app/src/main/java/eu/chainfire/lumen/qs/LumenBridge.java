@@ -4,8 +4,6 @@ import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
-import android.content.pm.ActivityInfo;
-import android.content.pm.PackageInfo;
 import android.content.pm.PackageManager;
 import android.content.pm.ResolveInfo;
 import android.os.Bundle;
@@ -104,10 +102,6 @@ public final class LumenBridge {
     private static final ComponentName FIRE_RECEIVER = new ComponentName(
             LUMEN_PKG, "eu.chainfire.lumen.receivers.RemoteControlFireReceiver");
 
-    /** Дамп устройства: eu.chainfire.lumen/.ui.MainActivity, не .MainActivity в корне пакета. */
-    private static final ComponentName MAIN_ACTIVITY = new ComponentName(
-            LUMEN_PKG, "eu.chainfire.lumen.ui.MainActivity");
-
     private LumenBridge() {
     }
 
@@ -144,19 +138,14 @@ public final class LumenBridge {
         public final String sleep;
         public final String wake;
         public final String disable;
-        public final String enable;
         /** Команда мастер-режима Automatic. Пусто — auto;-3. */
         public final String automatic;
-        /** ComponentName.flatten, например eu.chainfire.lumen/.ui.MainActivity. Пусто — искать самим. */
-        public final String options;
 
-        Spec(String sleep, String wake, String disable, String enable, String automatic, String options) {
+        Spec(String sleep, String wake, String disable, String automatic) {
             this.sleep = sleep;
             this.wake = wake;
             this.disable = disable;
-            this.enable = enable;
             this.automatic = automatic == null || automatic.length() == 0 ? "auto;-3" : automatic;
-            this.options = options == null ? "" : options;
         }
     }
 
@@ -404,104 +393,6 @@ public final class LumenBridge {
         return !"pause".equals(state.detail);
     }
 
-    /** Запасной вход в окно CF.lumen. Долгое нажатие плитки сюда больше не ведёт. */
-    public static void openOptions(Context ctx) {
-        if (clickOptions()) {
-            return;
-        }
-        Spec spec = loadSpec();
-        if (spec.options.length() > 0) {
-            ComponentName forced = ComponentName.unflattenFromString(spec.options);
-            if (forced != null && startComponent(ctx, forced)) {
-                return;
-            }
-            Log.w(TAG, "options из conf не открылся: " + spec.options);
-        }
-        ComponentName best = pickOptionsActivity(ctx);
-        if (best != null && startComponent(ctx, best)) {
-            return;
-        }
-        if (!startComponent(ctx, MAIN_ACTIVITY)) {
-            Log.e(TAG, "не удалось открыть CF.lumen");
-        }
-    }
-
-    private static boolean startComponent(Context ctx, ComponentName who) {
-        Intent intent = new Intent();
-        intent.setComponent(who);
-        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
-        try {
-            ctx.startActivity(intent);
-            Log.i(TAG, "открыто " + who.flattenToShortString());
-            return true;
-        } catch (Throwable t) {
-            Log.w(TAG, "startActivity не вышел, пробую su am start", t);
-        }
-        RootShell.Result r = RootShell.run(
-                "am start -n " + RootShell.quote(who.flattenToShortString()),
-                6000L);
-        Log.i(TAG, "am start code=" + r.code + " " + oneLine(r.out));
-        return r.ok;
-    }
-
-    private static ComponentName pickOptionsActivity(Context ctx) {
-        try {
-            PackageInfo info = ctx.getPackageManager().getPackageInfo(
-                    LUMEN_PKG, PackageManager.GET_ACTIVITIES);
-            if (info.activities == null) {
-                return null;
-            }
-            ActivityInfo winner = null;
-            int best = Integer.MIN_VALUE;
-            for (int i = 0; i < info.activities.length; i++) {
-                ActivityInfo a = info.activities[i];
-                if (a == null || !a.exported) {
-                    continue;
-                }
-                int score = scoreActivity(a.name);
-                if (score > best) {
-                    best = score;
-                    winner = a;
-                }
-            }
-            if (winner == null) {
-                return null;
-            }
-            return new ComponentName(winner.packageName, winner.name);
-        } catch (Throwable t) {
-            Log.w(TAG, "список activity CF.lumen недоступен", t);
-            return null;
-        }
-    }
-
-    /**
-     * Чем выше, тем ближе к экрану Options.
-     * MainActivity — запасной вход: у CF.lumen меню Options живёт на главном экране.
-     */
-    private static int scoreActivity(String name) {
-        String n = name == null ? "" : name.toLowerCase(Locale.US);
-        int score = 0;
-        if (n.contains("remotecontrol") || n.contains("filterselect")) {
-            score -= 200;
-        }
-        if (n.contains("option")) {
-            score += 100;
-        }
-        if (n.contains("setting") || n.contains("preference")) {
-            score += 80;
-        }
-        if (n.contains("menu")) {
-            score += 40;
-        }
-        if (n.endsWith(".mainactivity") || n.endsWith(".main")) {
-            score += 30;
-        }
-        if (n.contains("alias")) {
-            score -= 5;
-        }
-        return score;
-    }
-
     private static boolean sendFilter(Context ctx, String spec) {
         Log.i(TAG, "фильтр → " + spec);
         // Явный broadcast с Bundle. sendBroadcast не кидает исключение, даже если приёмник молчит.
@@ -612,20 +503,6 @@ public final class LumenBridge {
         }
         Log.i(TAG, "приёмников FIRE_SETTING: " + out.size());
         return out;
-    }
-
-    /** Кнопка Options из уведомления: startActivity, не broadcast. */
-    private static boolean clickOptions() {
-        return LumenNotificationListener.click(new LumenNotificationListener.TitleTest() {
-            @Override
-            public boolean matches(String title) {
-                if (title == null) {
-                    return false;
-                }
-                String t = title.toLowerCase(Locale.US);
-                return t.contains("option") || t.contains("настрой");
-            }
-        });
     }
 
     private static final class Buttons {
@@ -929,7 +806,7 @@ public final class LumenBridge {
 
     /**
      * Разбор /sdcard/lumen-qs.conf. Строки key=value, # — комментарий.
-     * Ключи: sleep, wake, disable, enable, automatic, options.
+     * Ключи: sleep, wake, disable, automatic.
      * Кэш 30 секунд: tap не должен каждый раз ждать su.
      */
     public static Spec loadSpec() {
@@ -954,9 +831,7 @@ public final class LumenBridge {
         String sleep = "red;-3";
         String wake = "k:2700;-3";
         String disable = "disabled;-3";
-        String enable = "auto;-3";
         String automatic = "auto;-3";
-        String options = "";
         RootShell.Result r = RootShell.run("cat " + CONF_PATH, 3000L);
         if (r.ok) {
             String[] lines = r.out.split("\n");
@@ -977,16 +852,12 @@ public final class LumenBridge {
                     wake = value;
                 } else if ("disable".equals(key)) {
                     disable = value;
-                } else if ("enable".equals(key)) {
-                    enable = value;
                 } else if ("automatic".equals(key) || "auto".equals(key)) {
                     automatic = value;
-                } else if ("options".equals(key)) {
-                    options = value;
                 }
             }
         }
-        return new Spec(sleep, wake, disable, enable, automatic, options);
+        return new Spec(sleep, wake, disable, automatic);
     }
 
     /** Первая строка ответа su, обрезанная, чтобы logcat не разъехался. */
