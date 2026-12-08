@@ -15,7 +15,7 @@
     <string name="sub_on">Вкл.</string>
     <string name="sub_off">Откл.</string>
     <!-- Фильтр выключен строкой disabled;-3. Короткое нажатие включает его, это не пауза. -->
-    <string name="sub_hard_off">Выкл.</string>
+    <string name="sub_hard_off">Откл.</string>
     <!-- Остаток паузы после кнопки Disable. Число уменьшается, пока шторка открыта. -->
     <string name="sub_pause">%d мин</string>
     <!-- Пауза есть, а сколько минут осталось, CF.lumen не сообщает. -->

@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Английский языковой пакет. Берётся, когда язык системы — английский.
+  Русские строки остаются в values/strings.xml и отсюда не подменяются пустым.
+  Заголовки плиток на OxygenOS помнятся по метке: смена языка может убрать плитку
+  из шторки, её тогда добавляют снова. Подписи под заголовком менять можно.
+-->
+<resources>
+    <string name="tile_screen_label">Display</string>
+    <string name="sub_night">Night</string>
+    <string name="sub_day">Day</string>
+    <string name="sub_auto">Auto</string>
+    <string name="sub_on">On</string>
+    <string name="sub_off">Off</string>
+    <string name="sub_hard_off">Off</string>
+    <string name="sub_pause">%d min</string>
+    <string name="sub_paused">Pause</string>
+    <string name="sub_missing">no CF.lumen</string>
+</resources>
