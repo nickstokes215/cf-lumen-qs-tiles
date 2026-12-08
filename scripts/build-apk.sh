@@ -52,19 +52,5 @@ test -f "$APK"
 cp "$APK" "$SPARE"
 
 # Чужой сертификат на витрину не кладём: телефон не примет его поверх уже стоящего пакета.
-python3 - "$SPARE" signing.sha256 <<'PY'
-import subprocess, sys
-apk, expected_path = sys.argv[1], sys.argv[2]
-expected = open(expected_path, encoding="utf-8").read().strip().lower()
-out = subprocess.check_output(["keytool", "-printcert", "-jarfile", apk], text=True)
-digest = ""
-for line in out.splitlines():
-    if "SHA256:" in line:
-        digest = line.split("SHA256:", 1)[1].strip().replace(":", "").lower()
-        break
-if digest != expected:
-    sys.stderr.write("Отпечаток %s не совпал с signing.sha256\n" % digest)
-    raise SystemExit(1)
-print("отпечаток совпал")
-PY
+python3 "$ROOT/scripts/check-cert.py" "$SPARE" "$ROOT/signing.sha256"
 ls -lh "$SPARE"

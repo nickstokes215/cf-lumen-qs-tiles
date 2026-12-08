@@ -70,8 +70,9 @@ jobs:
             exit 1
           fi
 
+      # apksigner нужен и для новой сборки, и для сверки запасного пакета.
+      # keytool схему v2 не видит и отпечаток врёт.
       - uses: android-actions/setup-android@v4
-        if: env.keystore_from == 'secret'
         with:
           packages: "platforms;android-34 build-tools;34.0.0"
 
@@ -90,21 +91,7 @@ jobs:
       - name: APK из дерева
         if: env.keystore_from == 'spare'
         run: |
-          python3 - dist/cf-lumen-qs-tiles.apk signing.sha256 <<'PY'
-          import subprocess, sys
-          apk, expected_path = sys.argv[1], sys.argv[2]
-          expected = open(expected_path, encoding="utf-8").read().strip().lower()
-          out = subprocess.check_output(["keytool", "-printcert", "-jarfile", apk], text=True)
-          digest = ""
-          for line in out.splitlines():
-              if "SHA256:" in line:
-                  digest = line.split("SHA256:", 1)[1].strip().replace(":", "").lower()
-                  break
-          if digest != expected:
-              sys.stderr.write("Отпечаток запасного APK не совпал с signing.sha256\n")
-              raise SystemExit(1)
-          print("отпечаток совпал")
-          PY
+          python3 scripts/check-cert.py dist/cf-lumen-qs-tiles.apk signing.sha256
           cp dist/cf-lumen-qs-tiles.apk "cf-lumen-qs-tiles_${{ steps.ver.outputs.version }}.apk"
 
       - name: Текст релиза
