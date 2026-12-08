@@ -8,26 +8,40 @@ import android.service.quicksettings.TileService;
 import android.util.Log;
 
 /**
- * Плитка питания CF.lumen (вкл/выкл).
+ * Плитка питания CF.lumen.
  *
- * Короткое нажатие жмёт кнопку уведомления CF.lumen.
- * Disable гасит фильтр на 60 минут, Enable снимает паузу. Мастер-режим Disabled
- * эта плитка не включает: строка disabled;-3 для этого не шлётся.
- * Долгое нажатие открывает его настройки (Options). Различает плитки
- * TileLongPressActivity: у «Экрана» долгое нажатие включает Automatic.
+ * Короткое нажатие сразу меняет подпись и только потом жмёт кнопку уведомления.
+ * Disable гасит фильтр на 60 минут, подпись «60 мин» и дальше по убыванию.
+ * Enable снимает паузу, подпись снова «Вкл.». Мастер-режим Disabled эта плитка
+ * не включает. На пути нажатия нет su и нет dumpsys: иначе шторка замирает.
  *
- * Заголовок всегда «CF.lumen». Подпись «Вкл.» или «Откл.».
- * STATE_ACTIVE — фильтр включён. STATE_INACTIVE — выключен.
- * Метку менять нельзя: OxygenOS выкидывает плитку из шторки.
+ * Долгое нажатие открывает настройки CF.lumen.
+ * Заголовок всегда «CF.lumen». Метку менять нельзя: OxygenOS выкидывает плитку.
  */
 public final class PowerTileService extends TileService {
 
     private final Handler main = new Handler(Looper.getMainLooper());
     private long lastClick;
 
+    private final Runnable tick = new Runnable() {
+        @Override
+        public void run() {
+            LumenBridge.State state = LumenBridge.readState(PowerTileService.this);
+            publish(state);
+            if (state.pauseMinutes > 0) {
+                main.postDelayed(this, 20000L);
+            }
+        }
+    };
+
     @Override
     public void onStartListening() {
-        publish(LumenBridge.readState(this));
+        final LumenBridge.State shown = LumenBridge.readState(this);
+        publish(shown);
+        main.removeCallbacks(tick);
+        if (shown.pauseMinutes > 0) {
+            main.postDelayed(tick, 20000L);
+        }
         final android.content.Context app = getApplicationContext();
         Thread probe = new Thread(new Runnable() {
             @Override
@@ -38,11 +52,20 @@ public final class PowerTileService extends TileService {
                     @Override
                     public void run() {
                         publish(state);
+                        if (state.pauseMinutes > 0) {
+                            main.removeCallbacks(tick);
+                            main.postDelayed(tick, 20000L);
+                        }
                     }
                 });
             }
         }, "lumen-probe-power");
         probe.start();
+    }
+
+    @Override
+    public void onStopListening() {
+        main.removeCallbacks(tick);
     }
 
     @Override
@@ -52,6 +75,11 @@ public final class PowerTileService extends TileService {
             return;
         }
         lastClick = now;
+        final LumenBridge.State before = LumenBridge.readState(this);
+        if (before.installed && before.known) {
+            boolean turnOn = before.pauseMinutes > 0 || !before.enabled || "pause".equals(before.detail);
+            publish(LumenBridge.previewPower(before, turnOn));
+        }
         final TileService self = this;
         Thread worker = new Thread(new Runnable() {
             @Override
@@ -66,6 +94,10 @@ public final class PowerTileService extends TileService {
                     @Override
                     public void run() {
                         publish(state);
+                        main.removeCallbacks(tick);
+                        if (state.pauseMinutes > 0) {
+                            main.postDelayed(tick, 20000L);
+                        }
                     }
                 });
             }
@@ -83,6 +115,12 @@ public final class PowerTileService extends TileService {
         if (!state.installed) {
             tile.setState(Tile.STATE_UNAVAILABLE);
             setSubtitle(tile, getString(R.string.sub_missing));
+        } else if (state.pauseMinutes > 0) {
+            tile.setState(Tile.STATE_INACTIVE);
+            setSubtitle(tile, getString(R.string.sub_pause, state.pauseMinutes));
+        } else if ("pause".equals(state.detail)) {
+            tile.setState(Tile.STATE_INACTIVE);
+            setSubtitle(tile, getString(R.string.sub_paused));
         } else if (!state.known) {
             tile.setState(Tile.STATE_INACTIVE);
             setSubtitle(tile, getString(R.string.sub_off));

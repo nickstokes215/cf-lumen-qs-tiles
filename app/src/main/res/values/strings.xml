@@ -14,5 +14,9 @@
     <string name="sub_auto">Авто</string>
     <string name="sub_on">Вкл.</string>
     <string name="sub_off">Откл.</string>
+    <!-- Остаток паузы после кнопки Disable. Число уменьшается, пока шторка открыта. -->
+    <string name="sub_pause">%d мин</string>
+    <!-- Пауза есть, а сколько минут осталось, CF.lumen не сообщает. -->
+    <string name="sub_paused">Пауза</string>
     <string name="sub_missing">нет CF.lumen</string>
 </resources>

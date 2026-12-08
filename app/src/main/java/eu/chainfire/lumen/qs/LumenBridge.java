@@ -80,6 +80,15 @@ public final class LumenBridge {
     private static final String KEY_AUTO = "automatic";
     private static final String KEY_KNOWN = "known";
     private static final String KEY_AT = "at";
+    /** Момент, когда пауза CF.lumen должна кончиться. 0 — отсчёта нет. */
+    private static final String KEY_PAUSE_UNTIL = "pause_until";
+    /**
+     * В шторке Enable, а нашего отсчёта нет: фильтр погашен кнопкой, но сколько
+     * минут осталось, CF.lumen нам не сообщает. Это не мастер-режим.
+     */
+    private static final String KEY_TEMP = "temp_pause";
+    /** Столько минут гасит кнопка Disable в CF.lumen. Свой таймер фильтр не включает. */
+    private static final long PAUSE_MS = 60L * 60L * 1000L;
 
     private static final String CONF_PATH = "/sdcard/lumen-qs.conf";
 
@@ -113,14 +122,18 @@ public final class LumenBridge {
         /** Короткая строка для подписи, можно пустую. */
         public final String detail;
 
+        /** Сколько минут паузы ещё видно на плитке. 0 — отсчёта нет. */
+        public final int pauseMinutes;
+
         State(boolean installed, boolean sleeping, boolean enabled, boolean automatic,
-                boolean known, String detail) {
+                boolean known, String detail, int pauseMinutes) {
             this.installed = installed;
             this.sleeping = sleeping;
             this.enabled = enabled;
             this.automatic = automatic;
             this.known = known;
             this.detail = detail == null ? "" : detail;
+            this.pauseMinutes = pauseMinutes;
         }
     }
 
@@ -145,30 +158,43 @@ public final class LumenBridge {
     }
 
     public static void toggleSleep(Context ctx) {
-        ensureListener(ctx);
-        waitForListener();
-        Spec spec = loadSpec();
-        Buttons buttons = readButtons();
-        boolean nowSleep = sleepNow(ctx, buttons);
-        boolean wantSleep = !nowSleep;
-
-        if (wantSleep && buttons.sleep != null && clickTitle(buttons.sleep)) {
+        // Без su и без ожидания слушателя. Шторка не должна стоять, пока ищется root.
+        if (clickKind(isSleepTest())) {
             remember(ctx, true, true, false);
-            refreshTiles(ctx);
             return;
         }
-        if (!wantSleep && buttons.wake != null && clickTitle(buttons.wake)) {
+        if (clickKind(isWakeTest())) {
             remember(ctx, false, true, false);
-            refreshTiles(ctx);
             return;
         }
-
-        // Кнопки Sleep/Wake есть только пока фильтр включён. Иначе абсолютная команда.
-        String filter = wantSleep ? spec.sleep : spec.wake;
+        State cached = readCached(ctx);
+        Spec spec = loadSpec();
+        String filter = cached.sleeping ? spec.wake : spec.sleep;
         if (sendFilter(ctx, filter)) {
-            remember(ctx, wantSleep, true, false);
+            remember(ctx, !cached.sleeping, true, false);
         }
-        refreshTiles(ctx);
+    }
+
+    private static LumenNotificationListener.TitleTest isSleepTest() {
+        return new LumenNotificationListener.TitleTest() {
+            @Override
+            public boolean matches(String title) {
+                return isSleepTitle(title);
+            }
+        };
+    }
+
+    private static LumenNotificationListener.TitleTest isWakeTest() {
+        return new LumenNotificationListener.TitleTest() {
+            @Override
+            public boolean matches(String title) {
+                return isWakeTitle(title);
+            }
+        };
+    }
+
+    private static boolean clickKind(LumenNotificationListener.TitleTest test) {
+        return LumenNotificationListener.click(test);
     }
 
     /** Долгое нажатие плитки «Экран»: мастер-режим Automatic, не красный и не температура. */
@@ -181,63 +207,57 @@ public final class LumenBridge {
         refreshTiles(ctx);
     }
 
-    /** Ночь сейчас: видимая кнопка Wake/Sleep важнее кэша, иначе голова filter_last до «;». */
-    private static boolean sleepNow(Context ctx, Buttons buttons) {
-        if (buttons.wake != null && buttons.sleep == null) {
-            return true;
-        }
-        if (buttons.sleep != null && buttons.wake == null) {
-            return false;
-        }
-        PrefHint hint = readPrefHint();
-        if (hint.known) {
-            remember(ctx, hint.sleeping, hint.enabled, hint.automatic);
-            return hint.sleeping;
-        }
-        return readCached(ctx).sleeping;
-    }
-
     public static void togglePower(Context ctx) {
-        ensureListener(ctx);
-        waitForListener();
+        // Только PendingIntent кнопки уведомления. su, settings и dumpsys здесь нельзя:
+        // они держат system_server, и шторка замирает на несколько секунд.
+        int hit = LumenNotificationListener.clickFirst(new LumenNotificationListener.TitleTest() {
+            @Override
+            public boolean matches(String title) {
+                return isDisableTitle(title);
+            }
+        }, new LumenNotificationListener.TitleTest() {
+            @Override
+            public boolean matches(String title) {
+                return isEnableTitle(title);
+            }
+        });
         State cached = readCached(ctx);
-        // Сначала Disable: его нет, когда фильтр уже на паузе. Тогда ниже сработает Enable.
-        // disabled;-3 сюда не попадает. Это другой режим, мастер-фильтр навсегда.
-        if (clickPower(true)) {
+        if (hit == 1) {
             remember(ctx, cached.sleeping, false, cached.automatic);
-            refreshTiles(ctx);
+            rememberPause(ctx, System.currentTimeMillis() + PAUSE_MS, false);
             return;
         }
-        if (clickPower(false)) {
+        if (hit == 2) {
             remember(ctx, cached.sleeping, true, cached.automatic);
-            refreshTiles(ctx);
+            rememberPause(ctx, 0L, false);
             return;
         }
         Log.w(TAG, "в уведомлении нет Disable/Enable, мастер-режим не меняю");
-        refreshTiles(ctx);
     }
 
-    /** true — кнопка Disable (пауза), false — кнопка Enable (снять паузу). */
-    private static boolean clickPower(final boolean disable) {
-        return LumenNotificationListener.click(new LumenNotificationListener.TitleTest() {
-            @Override
-            public boolean matches(String title) {
-                return disable ? isDisableTitle(title) : isEnableTitle(title);
-            }
-        });
+    /**
+     * Мгновенная подпись, пока кнопка уведомления ещё в пути.
+     * turnOn — плитка сразу «Вкл.», иначе сразу «60 мин».
+     */
+    public static State previewPower(State base, boolean turnOn) {
+        if (turnOn) {
+            return new State(true, base.sleeping, true, base.automatic, true, "", 0);
+        }
+        return new State(true, base.sleeping, false, base.automatic, true, "", 60);
     }
 
     public static State readState(Context ctx) {
         if (!isInstalled(ctx)) {
-            return new State(false, false, false, false, true, "missing");
+            return new State(false, false, false, false, true, "missing", 0);
         }
         // Кнопки уведомления не отличают Automatic от температуры: только prefs и кэш.
         return readCached(ctx);
     }
 
     /**
-     * Тяжёлое чтение (dumpsys, чужие prefs). Только с фонового потока.
-     * На главном потоке плитки его звать нельзя — SystemUI убьёт сервис по ANR.
+     * Состояние для подписи. dumpsys notification отсюда не зовётся:
+     * дамп всех уведомлений блокирует system_server, и шторка замирает.
+     * Кнопки берём у уже подключённого слушателя. Чужие prefs — не чаще раза в 20 секунд.
      */
     public static void probe(Context ctx) {
         synchronized (PROBE_LOCK) {
@@ -245,55 +265,63 @@ public final class LumenBridge {
         }
     }
 
+    private static long lastPrefAt;
+
     private static void probeLocked(Context ctx) {
         if (!isInstalled(ctx)) {
             return;
         }
+        if (!LumenNotificationListener.isConnected()) {
+            ensureListener(ctx);
+        }
         SharedPreferences sp = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
-        if (System.currentTimeMillis() - sp.getLong(KEY_AT, 0L) < 2500L) {
+        // Только что нажали плитку. Старый слепок кнопок не должен стереть «60 мин».
+        if (System.currentTimeMillis() - sp.getLong(KEY_AT, 0L) < 3000L) {
             return;
         }
-        // filter_last не видит паузу на 60 минут: режим в prefs остаётся прежним,
-        // а в шторке вместо Disable появляется Enable. Кнопка важнее для «вкл/выкл».
         Buttons live = new Buttons();
         applyTitles(live, LumenNotificationListener.titles);
-        PrefHint hint = readPrefHint();
-        if (hint.known) {
-            boolean enabled = hint.enabled;
-            if (live.disable != null && live.enable == null) {
-                enabled = true;
-            } else if (live.enable != null && live.disable == null) {
-                enabled = false;
+        long now = System.currentTimeMillis();
+        PrefHint hint = null;
+        if (now - lastPrefAt > 20000L) {
+            lastPrefAt = now;
+            hint = readPrefHint();
+        }
+        if (hint != null) {
+            // Пока ждали su, плитку могли нажать. Старый ответ prefs тогда не пишем.
+            if (System.currentTimeMillis() - sp.getLong(KEY_AT, 0L) < 3000L) {
+                return;
             }
-            remember(ctx, hint.sleeping, enabled, hint.automatic);
+        }
+        long pauseUntil = sp.getLong(KEY_PAUSE_UNTIL, 0L);
+        State cached = readCached(ctx);
+        boolean sleeping = hint != null && hint.known ? hint.sleeping : cached.sleeping;
+        boolean automatic = hint != null && hint.known ? hint.automatic : cached.automatic;
+
+        if (live.disable != null && live.enable == null) {
+            remember(ctx, sleeping, true, automatic);
+            rememberPause(ctx, 0L, false);
             return;
         }
-        Buttons buttons = new Buttons();
-        applyTitles(buttons, titlesFromDumpsys());
-        if (!buttons.any()) {
-            applyTitles(buttons, LumenNotificationListener.titles);
+        if (live.enable != null && live.disable == null) {
+            boolean masterOff = hint != null && hint.known && !hint.enabled;
+            if (masterOff) {
+                remember(ctx, false, false, false);
+                rememberPause(ctx, 0L, false);
+            } else if (pauseUntil > now) {
+                remember(ctx, sleeping, false, automatic);
+            } else {
+                remember(ctx, sleeping, false, automatic);
+                rememberPause(ctx, 0L, true);
+            }
+            return;
         }
-        if (buttons.any()) {
-            boolean[] se = applyButtonState(buttons, false, false);
-            remember(ctx, se[0], se[1], false);
+        if (hint != null && hint.known && pauseUntil <= now) {
+            remember(ctx, hint.sleeping, hint.enabled, hint.automatic);
+            if (hint.enabled) {
+                rememberPause(ctx, 0L, false);
+            }
         }
-    }
-
-    /** [0] = sleeping, [1] = enabled */
-    private static boolean[] applyButtonState(Buttons buttons, boolean sleeping, boolean enabled) {
-        if (buttons.wake != null) {
-            sleeping = true;
-            enabled = true;
-        } else if (buttons.sleep != null) {
-            sleeping = false;
-        }
-        if (buttons.disable != null && buttons.enable == null) {
-            enabled = true;
-        } else if (buttons.enable != null && buttons.disable == null) {
-            enabled = false;
-            sleeping = false;
-        }
-        return new boolean[] {sleeping, enabled};
     }
 
     /** Долгое нажатие плитки «CF.lumen». Сначала кнопка Options из уведомления. */
@@ -506,16 +534,7 @@ public final class LumenBridge {
         return out;
     }
 
-    private static boolean clickTitle(final String wanted) {
-        return LumenNotificationListener.click(new LumenNotificationListener.TitleTest() {
-            @Override
-            public boolean matches(String title) {
-                return wanted.equals(title);
-            }
-        });
-    }
-
-    /** Кнопка Options из дампа уведомления: [1] "Options" → startActivity. */
+    /** Кнопка Options из уведомления: startActivity, не broadcast. */
     private static boolean clickOptions() {
         return LumenNotificationListener.click(new LumenNotificationListener.TitleTest() {
             @Override
@@ -534,20 +553,6 @@ public final class LumenBridge {
         String wake;
         String disable;
         String enable;
-
-        boolean any() {
-            return sleep != null || wake != null || disable != null || enable != null;
-        }
-    }
-
-    private static Buttons readButtons() {
-        Buttons b = new Buttons();
-        String[] titles = LumenNotificationListener.titles;
-        long age = System.currentTimeMillis() - LumenNotificationListener.updatedAt;
-        if (titles != null && LumenNotificationListener.updatedAt > 0L && age < 120000L) {
-            applyTitles(b, titles);
-        }
-        return b;
     }
 
     private static void applyTitles(Buttons b, String[] titles) {
@@ -569,36 +574,6 @@ public final class LumenBridge {
                 b.disable = title;
             }
         }
-    }
-
-    private static String[] titlesFromDumpsys() {
-        RootShell.Result r = RootShell.run("dumpsys notification --noredact", 7000L);
-        if (!r.ok && r.out.length() == 0) {
-            return new String[0];
-        }
-        String blob = slicePackage(r.out, LUMEN_PKG);
-        ArrayList<String> found = new ArrayList<String>();
-        int from = 0;
-        while (from < blob.length()) {
-            int q1 = blob.indexOf('"', from);
-            if (q1 < 0) {
-                break;
-            }
-            int q2 = blob.indexOf('"', q1 + 1);
-            if (q2 < 0) {
-                break;
-            }
-            String quoted = blob.substring(q1 + 1, q2);
-            if (isInterestingTitle(quoted)) {
-                found.add(quoted);
-            }
-            from = q2 + 1;
-        }
-        return found.toArray(new String[found.size()]);
-    }
-
-    private static boolean isInterestingTitle(String title) {
-        return isSleepTitle(title) || isWakeTitle(title) || isDisableTitle(title) || isEnableTitle(title);
     }
 
     private static boolean isSleepTitle(String title) {
@@ -771,21 +746,8 @@ public final class LumenBridge {
         }
     }
 
-    private static void waitForListener() {
-        for (int i = 0; i < 8; i++) {
-            if (LumenNotificationListener.isConnected()) {
-                return;
-            }
-            try {
-                Thread.sleep(150L);
-            } catch (InterruptedException e) {
-                Thread.currentThread().interrupt();
-                return;
-            }
-        }
-    }
-
     private static void remember(Context ctx, boolean sleeping, boolean enabled, boolean automatic) {
+        // commit, не apply: плитка читает кэш сразу после нажатия, apply ещё не успевает.
         ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
                 .edit()
                 .putBoolean(KEY_SLEEP, sleeping)
@@ -793,18 +755,48 @@ public final class LumenBridge {
                 .putBoolean(KEY_AUTO, automatic)
                 .putBoolean(KEY_KNOWN, true)
                 .putLong(KEY_AT, System.currentTimeMillis())
-                .apply();
+                .commit();
+    }
+
+    /** until == 0 сбрасывает отсчёт. temp — пауза есть, а минут мы не знаем. */
+    private static void rememberPause(Context ctx, long until, boolean temp) {
+        ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+                .edit()
+                .putLong(KEY_PAUSE_UNTIL, until)
+                .putBoolean(KEY_TEMP, temp)
+                .commit();
     }
 
     private static State readCached(Context ctx) {
         SharedPreferences sp = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
+        long now = System.currentTimeMillis();
+        long until = sp.getLong(KEY_PAUSE_UNTIL, 0L);
+        boolean enabled = sp.getBoolean(KEY_ENABLED, false);
+        int mins = 0;
+        String detail = "";
+        if (until > now) {
+            mins = (int) ((until - now + 59999L) / 60000L);
+            if (mins < 1) {
+                mins = 1;
+            }
+            if (mins > 60) {
+                mins = 60;
+            }
+            enabled = false;
+        } else if (until > 0) {
+            // Минуты кончились. CF.lumen включает фильтр сам, подпись не должна врать «Откл.».
+            enabled = true;
+        } else if (!enabled && sp.getBoolean(KEY_TEMP, false)) {
+            detail = "pause";
+        }
         return new State(
                 isInstalled(ctx),
                 sp.getBoolean(KEY_SLEEP, false),
-                sp.getBoolean(KEY_ENABLED, false),
+                enabled,
                 sp.getBoolean(KEY_AUTO, false),
                 sp.getBoolean(KEY_KNOWN, false),
-                "");
+                detail,
+                mins);
     }
 
     public static boolean isInstalled(Context ctx) {
@@ -887,20 +879,6 @@ public final class LumenBridge {
             }
         }
         return new Spec(sleep, wake, disable, enable, automatic, options);
-    }
-
-    /** Кусок dumpsys вокруг пакета CF.lumen, чтобы не тащить весь дамп уведомлений. */
-    private static String slicePackage(String dump, String pkg) {
-        if (dump == null || dump.length() == 0) {
-            return "";
-        }
-        int at = dump.indexOf(pkg);
-        if (at < 0) {
-            return "";
-        }
-        int start = Math.max(0, at - 400);
-        int end = Math.min(dump.length(), at + 3500);
-        return dump.substring(start, end);
     }
 
     /** Первая строка ответа su, обрезанная, чтобы logcat не разъехался. */

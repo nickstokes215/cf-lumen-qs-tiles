@@ -34,8 +34,8 @@ android {
         minSdk 26
         targetSdk 34
         // Служебный счётчик. Не выводить из номера журнала и не уменьшать.
-        // 5 — пакет, где «Откл.» жмёт паузу уведомления, а не мастер-режим.
-        versionCode 5
+        // 6 — нажатие «CF.lumen» не ждёт root, подпись показывает остаток паузы.
+        versionCode 6
         versionName journal.version.toString()
     }
 

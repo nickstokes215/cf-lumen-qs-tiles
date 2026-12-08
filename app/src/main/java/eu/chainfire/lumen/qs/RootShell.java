@@ -10,9 +10,10 @@ import java.nio.charset.StandardCharsets;
  * Сторонних библиотек нет специально: проект собирается в AIDE на телефоне.
  *
  * root самому приложению нужен не для факта «плитка существует», а для:
- *  - чтения чужих shared_prefs и dumpsys (состояние CF.lumen);
- *  - тихой выдачи доступа к уведомлениям (settings put secure);
+ *  - чтения чужих shared_prefs (ночь, день, автомат), не на каждое нажатие;
+ *  - тихой выдачи доступа к уведомлениям (settings put secure), один раз;
  *  - am broadcast / am start, если обычный Intent из фона не дошёл.
+ * Нажатие плитки «CF.lumen» root не зовёт: dumpsys notification вешает шторку.
  * Если приёмник Tasker экспортирован, переключение фильтром возможно и без root.
  */
 public final class RootShell {

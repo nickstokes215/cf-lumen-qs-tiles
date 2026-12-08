@@ -1,8 +1,9 @@
 package eu.chainfire.lumen.qs;
 
+import android.app.Notification;
+import android.app.PendingIntent;
 import android.service.notification.NotificationListenerService;
 import android.service.notification.StatusBarNotification;
-import android.app.Notification;
 import android.util.Log;
 
 import java.lang.ref.WeakReference;
@@ -14,13 +15,14 @@ import java.lang.ref.WeakReference;
  * Это PendingIntent самого CF.lumen. actionIntent.send() повторяет палец,
  * без угадывания координат и без своего интерфейса.
  *
- * Доступ выдаёт LumenBridge через root:
+ * Доступ выдаёт LumenBridge через root, один раз, не на каждое нажатие:
  *   cmd notification allow_listener
  *   settings put secure enabled_notification_listeners
  * Своего экрана для этого нет.
  *
- * Когда фильтр выключен, в уведомлении только Enable и Options.
- * Поэтому «Ночь» и «День» в этом состоянии идут broadcast-ом, а не кнопкой.
+ * Когда фильтр выключен или стоит пауза, в уведомлении Enable и Options.
+ * Пока фильтр работает — Disable, Sleep или Wake, Options.
+ * Disable гасит фильтр на 60 минут. Это не мастер-режим Disabled.
  */
 public final class LumenNotificationListener extends NotificationListenerService {
 
@@ -71,15 +73,27 @@ public final class LumenNotificationListener extends NotificationListenerService
      * Вызывается с фонового потока плитки.
      */
     static boolean click(TitleTest test) {
+        return clickFirst(test, null) == 1;
+    }
+
+    /**
+     * Один обход активных уведомлений.
+     * Сначала first, если такой кнопки нет — second.
+     * Возвращает 1, 2 или 0. Второй проход к system_server не делается:
+     * лишний binder на открытой шторке ощущается как зависание.
+     */
+    static int clickFirst(TitleTest first, TitleTest second) {
         LumenNotificationListener svc = current.get();
         if (svc == null) {
-            return false;
+            return 0;
         }
         try {
             StatusBarNotification[] all = svc.getActiveNotifications();
             if (all == null) {
-                return false;
+                return 0;
             }
+            PendingIntent later = null;
+            String laterTitle = "";
             for (int i = 0; i < all.length; i++) {
                 StatusBarNotification sbn = all[i];
                 if (sbn == null || !LumenBridge.LUMEN_PKG.equals(sbn.getPackageName())) {
@@ -95,17 +109,26 @@ public final class LumenNotificationListener extends NotificationListenerService
                         continue;
                     }
                     String title = action.title == null ? "" : action.title.toString();
-                    if (test.matches(title)) {
+                    if (first != null && first.matches(title)) {
                         action.actionIntent.send();
                         Log.i(TAG, "нажата кнопка уведомления: " + title);
-                        return true;
+                        return 1;
+                    }
+                    if (second != null && later == null && second.matches(title)) {
+                        later = action.actionIntent;
+                        laterTitle = title;
                     }
                 }
+            }
+            if (later != null) {
+                later.send();
+                Log.i(TAG, "нажата кнопка уведомления: " + laterTitle);
+                return 2;
             }
         } catch (Throwable t) {
             Log.w(TAG, "кнопка уведомления не нажалась", t);
         }
-        return false;
+        return 0;
     }
 
     private void refreshSnapshot() {
