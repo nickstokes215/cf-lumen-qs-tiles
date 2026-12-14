@@ -6,9 +6,10 @@
 #   - файл на витрине строго cf-lumen-qs-tiles_номер.apk;
 #   - versionName пишет Gradle из журнала, versionCode workflow не трогает;
 #   - текст пишет scripts/release-body.py: абзац .github/RELEASE.md, «Что нового» не клеится только к 1.0;
-#   - подпись — универсальный ключ разработчика из секретов LUMEN_QS_KEYSTORE_BASE64 и LUMEN_QS_STORE_PASS;
-#   - это не личный ключ другого проекта и не подпись магазина;
-#   - нет секрета — в релиз уходит dist/cf-lumen-qs-tiles.apk, новая подпись не выдумывается;
+#   - подпись — свой ключ разработчика. Пароль и файл ключа в репозитории не лежат;
+#   - это не отладочный ключ машины и не подпись магазина;
+#   - секрет сборщика ещё от прежнего универсального ключа, и этот токен его не меняет.
+#     Поэтому витрина берёт dist/cf-lumen-qs-tiles.apk и сверяет отпечаток. Секретом пакет не переподписывать;
 #   - отпечаток сверяется с signing.sha256, файл ради зелёной сборки не подменять.
 name: Релиз
 
@@ -54,19 +55,12 @@ jobs:
           java-version: "17"
 
       - name: Ключ подписи
-        env:
-          LUMEN_QS_KEYSTORE_BASE64: ${{ secrets.LUMEN_QS_KEYSTORE_BASE64 }}
-          LUMEN_QS_STORE_PASS: ${{ secrets.LUMEN_QS_STORE_PASS }}
         run: |
-          if [ -n "${LUMEN_QS_KEYSTORE_BASE64:-}" ]; then
-            test -n "${LUMEN_QS_STORE_PASS:-}"
-            echo "$LUMEN_QS_KEYSTORE_BASE64" | base64 -d > /tmp/lumen-qs-universal.jks
-            echo "keystore_from=secret" >> "$GITHUB_ENV"
-          elif [ -f dist/cf-lumen-qs-tiles.apk ]; then
-            echo "Нет секрета ключа. В релиз уйдёт dist/cf-lumen-qs-tiles.apk"
+          if [ -f dist/cf-lumen-qs-tiles.apk ]; then
+            echo "В релиз уходит dist/cf-lumen-qs-tiles.apk. Секретом сборщика не переподписываем."
             echo "keystore_from=spare" >> "$GITHUB_ENV"
           else
-            echo "Нет секрета и нет запасного APK. Отладочная подпись не создаётся."
+            echo "Нет dist/cf-lumen-qs-tiles.apk. Отладочная подпись не создаётся."
             exit 1
           fi
 
