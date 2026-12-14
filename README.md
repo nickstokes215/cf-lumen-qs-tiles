@@ -4,7 +4,7 @@
 
 CF.lumen (`eu.chainfire.lumen`) — отдельное приложение от Chainfire. Оно давно не обновлялось и много лет как заброшено, но работает до сих пор. Я пользуюсь им постоянно. Режимы приходится переключать кнопками в шторке уведомлений, а это неудобно. Хотелось делать то же самое быстрее, прямо из быстрых настроек. Поэтому и появился этот пакет: две плитки, без лишних экранов.
 
-Оригинальное приложение CF.lumen: [Google Play](https://play.google.com/store/apps/details?id=eu.chainfire.lumen), [4PDA](https://4pda.to/forum/index.php?showtopic=592594), [XDA-Developers](https://xdaforums.com/t/app-5-0-2020-12-22-cf-lumen-v3-74.2711912/).
+Оригинальное приложение CF.lumen: [Google Play Маркет](https://play.google.com/store/apps/details?id=eu.chainfire.lumen), [4PDA](https://4pda.to/forum/index.php?showtopic=592594), [XDA-Developers](https://xdaforums.com/t/app-5-0-2020-12-22-cf-lumen-v3-74.2711912/).
 
 Нужен root-доступ (SuperSU, Magisk, KernelSU, APatch). Без него нельзя прочитать настройки CF.lumen и нельзя отправить ему команду, которая эти настройки меняет. Слушатель уведомлений, через который плитка жмёт кнопки Disable, Enable, Sleep и Wake, тоже выдаётся root-правами. 
 
